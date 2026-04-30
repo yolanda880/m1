@@ -5,6 +5,7 @@
         <el-button class="icon-btn" :icon="Plus" circle title="新建任务" @click="handleCreate" />
         <el-button class="icon-btn" :icon="Calendar" circle title="日历视图" @click="handleOpenCalendar" />
         <el-button class="icon-btn" :icon="DataAnalysis" circle title="复盘视图" @click="handleOpenReview" />
+        <el-button class="icon-btn" :icon="ChatLineRound" circle title="AI 规划" @click="handleOpenAssistant" />
 
         <el-popover
           v-model:visible="searchVisible"
@@ -93,6 +94,7 @@ import {
   Timer,
   DataAnalysis,
   Search,
+  ChatLineRound,
 } from '@element-plus/icons-vue'
 import TodoItem from '@/components/TodoItem.vue'
 import FilterSortBar from '@/components/FilterSortBar.vue'
@@ -138,6 +140,10 @@ function handleOpenCalendar() {
 
 function handleOpenReview() {
   router.push('/review')
+}
+
+function handleOpenAssistant() {
+  router.push('/assistant')
 }
 
 async function handleSearch() {

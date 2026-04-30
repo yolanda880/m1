@@ -6,6 +6,7 @@ import ReviewView from '@/views/ReviewView.vue'
 import LoginView from '@/views/LoginView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import ProfileView from '@/views/ProfileView.vue'
+import AiPlannerView from '@/views/AiPlannerView.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const router = createRouter({
@@ -57,6 +58,12 @@ const router = createRouter({
       path: '/profile',
       name: 'profile',
       component: ProfileView,
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/assistant',
+      name: 'assistant',
+      component: AiPlannerView,
       meta: { requiresAuth: true }
     }
   ]

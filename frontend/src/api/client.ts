@@ -2,8 +2,8 @@
 import { ElMessage } from 'element-plus'
 
 const client = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000',
-  timeout: 10000,
+  baseURL: import.meta.env.VITE_API_BASE_URL?.trim() || '',
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -30,6 +30,11 @@ client.interceptors.response.use(
     return response
   },
   (error) => {
+    if (error.code === 'ECONNABORTED') {
+      ElMessage.error('请求超时，请稍后重试')
+      return Promise.reject(error)
+    }
+
     if (error.response?.status === 401) {
       localStorage.removeItem('access_token')
       if (!window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/register')) {

@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 from app.core.config import settings
 from app.core.database import engine, Base
-from app.api.v1 import auth, todos, focus
+from app.api.v1 import auth, todos, focus, ai
 from app.models import todo as todo_models  # noqa: F401
 from app.models import user as user_models  # noqa: F401
 
@@ -131,7 +131,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -141,6 +141,7 @@ app.add_middleware(
 app.include_router(todos.router, prefix="/api/v1")
 app.include_router(focus.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
+app.include_router(ai.router, prefix="/api/v1")
 
 
 @app.get("/")

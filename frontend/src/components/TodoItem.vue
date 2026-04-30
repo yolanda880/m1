@@ -1,16 +1,25 @@
 <template>
   <el-card class="todo-item" :class="{ completed: displayCompleted, overdue: isOverdueTask }">
     <div class="todo-content">
-      <el-checkbox
-        v-if="!isRecurringTask"
-        :model-value="todo.completed"
-        @change="handleToggle"
-        size="large"
-      />
-
       <div class="todo-details">
-        <div class="todo-title" :class="{ 'completed-text': displayCompleted }">
-          {{ todo.title }}
+        <div class="todo-title-row">
+          <div class="todo-title-main">
+            <el-checkbox
+              v-if="!isRecurringTask"
+              class="todo-complete-checkbox"
+              :model-value="todo.completed"
+              @change="handleToggle"
+              size="large"
+            />
+            <span v-else class="todo-complete-placeholder"></span>
+            <div class="todo-title" :class="{ 'completed-text': displayCompleted }">
+              {{ todo.title }}
+            </div>
+          </div>
+          <div class="todo-actions">
+            <el-button type="primary" :icon="Edit" circle @click="handleEdit" />
+            <el-button type="danger" :icon="Delete" circle @click="handleDelete" />
+          </div>
         </div>
 
         <div class="todo-meta">
@@ -41,13 +50,18 @@
             <el-icon><Timer /></el-icon>
             {{ durationDisplay }}
           </span>
+
+          <span v-if="(todo.focus_seconds || 0) > 0" class="focus-duration">
+            <span class="tomato-icon">🍅</span>
+            {{ formatFocusDuration(todo.focus_seconds || 0) }}
+          </span>
         </div>
 
         <div v-if="todo.notes" class="todo-notes">
           {{ todo.notes }}
         </div>
 
-        <div class="subtask-section">
+        <div v-if="todo.subtasks?.length" class="subtask-section">
           <div class="subtask-header">
             <span>&#23376;&#20219;&#21153;</span>
             <span class="subtask-count">
@@ -55,41 +69,16 @@
             </span>
           </div>
 
-          <div class="subtask-create">
-            <el-input
-              v-model="subtaskInput"
-              placeholder="&#28155;&#21152;&#23376;&#20219;&#21153;"
-              @keyup.enter="handleCreateSubtask"
-              clearable
-            />
-            <el-date-picker
-              v-model="subtaskDueDate"
-              type="datetime"
-              placeholder="&#21040;&#26399;&#26102;&#38388;"
-              format="YYYY-MM-DD HH:mm"
-              value-format="YYYY-MM-DDTHH:mm:ss"
-            />
-            <el-date-picker
-              v-model="subtaskEndTime"
-              type="datetime"
-              placeholder="&#32467;&#26463;&#26102;&#38388;"
-              format="YYYY-MM-DD HH:mm"
-              value-format="YYYY-MM-DDTHH:mm:ss"
-            />
-            <el-button type="primary" plain @click="handleCreateSubtask">
-              &#28155;&#21152;
-            </el-button>
-          </div>
-
-          <div v-if="todo.subtasks?.length" class="subtask-list">
+          <div class="subtask-list">
             <div v-for="subtask in todo.subtasks" :key="subtask.id" class="subtask-item">
               <div class="subtask-main">
-                <el-checkbox
-                  :model-value="subtask.completed"
-                  @change="() => handleToggleSubtask(subtask.id)"
-                >
+                <div class="subtask-line">
+                  <el-checkbox
+                    :model-value="subtask.completed"
+                    @change="() => handleToggleSubtask(subtask.id)"
+                  />
                   <span :class="{ 'completed-text': subtask.completed }">{{ subtask.title }}</span>
-                </el-checkbox>
+                </div>
                 <div v-if="subtask.due_date || subtask.end_time" class="subtask-time-meta">
                   <span v-if="subtask.due_date" class="subtask-time">
                     <el-icon><Clock /></el-icon>
@@ -99,31 +88,25 @@
                     <el-icon><Timer /></el-icon>
                     {{ formatDateOnly(subtask.end_time) }} {{ formatTime(subtask.end_time) }}
                   </span>
+                  <span v-if="(subtask.focus_seconds || 0) > 0" class="subtask-time">
+                    <span class="tomato-icon">🍅</span>
+                    {{ formatFocusDuration(subtask.focus_seconds || 0) }}
+                  </span>
                 </div>
               </div>
-              <el-button
-                type="danger"
-                link
-                :icon="Delete"
-                @click="() => handleDeleteSubtask(subtask.id)"
-              />
             </div>
           </div>
         </div>
       </div>
 
-      <div class="todo-actions">
-        <el-button type="primary" :icon="Edit" circle @click="handleEdit" />
-        <el-button type="danger" :icon="Delete" circle @click="handleDelete" />
-      </div>
     </div>
   </el-card>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { Edit, Delete, Clock, Refresh, Timer } from '@element-plus/icons-vue'
 import type { Todo } from '@/types/todo'
 import { PRIORITY_LABELS, CATEGORY_LABELS } from '@/types/todo'
@@ -136,10 +119,6 @@ const props = defineProps<{
 
 const router = useRouter()
 const todoStore = useTodoStore()
-
-const subtaskInput = ref('')
-const subtaskDueDate = ref<string | undefined>(undefined)
-const subtaskEndTime = ref<string | undefined>(undefined)
 
 const priorityType = computed(() => {
   const map = { high: 'danger', medium: 'warning', low: 'success' }
@@ -175,37 +154,21 @@ const completedSubtasksCount = computed(() => {
   return (props.todo.subtasks || []).filter((subtask) => subtask.completed).length
 })
 
+function formatFocusDuration(seconds: number): string {
+  const mins = Math.floor(seconds / 60)
+  if (mins < 60) return `${mins}m`
+  const hours = Math.floor(mins / 60)
+  const leftMins = mins % 60
+  if (leftMins === 0) return `${hours}h`
+  return `${hours}h ${leftMins}m`
+}
+
 async function handleToggle() {
   await todoStore.toggleComplete(props.todo.id)
 }
 
-async function handleCreateSubtask() {
-  const title = subtaskInput.value.trim()
-  if (!title) return
-
-  if (subtaskDueDate.value && subtaskEndTime.value) {
-    if (new Date(subtaskEndTime.value) <= new Date(subtaskDueDate.value)) {
-      ElMessage.error('\u5b50\u4efb\u52a1\u7ed3\u675f\u65f6\u95f4\u5fc5\u987b\u665a\u4e8e\u5230\u671f\u65f6\u95f4')
-      return
-    }
-  }
-
-  await todoStore.createSubtask(props.todo.id, {
-    title,
-    dueDate: subtaskDueDate.value,
-    endTime: subtaskEndTime.value
-  })
-  subtaskInput.value = ''
-  subtaskDueDate.value = undefined
-  subtaskEndTime.value = undefined
-}
-
 async function handleToggleSubtask(subtaskId: string) {
   await todoStore.toggleSubtask(props.todo.id, subtaskId)
-}
-
-async function handleDeleteSubtask(subtaskId: string) {
-  await todoStore.deleteSubtask(props.todo.id, subtaskId)
 }
 
 function handleEdit() {
@@ -254,8 +217,34 @@ async function handleDelete() {
 .todo-title {
   font-size: 16px;
   font-weight: 500;
-  margin-bottom: 8px;
+  margin-bottom: 0;
   word-break: break-word;
+}
+
+.todo-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.todo-title-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.todo-complete-checkbox {
+  flex-shrink: 0;
+}
+
+.todo-complete-placeholder {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
 }
 
 .todo-title.completed-text {
@@ -275,10 +264,15 @@ async function handleDelete() {
 .due-date,
 .task-time,
 .repeat-info,
-.duration {
+.duration,
+.focus-duration {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.tomato-icon {
+  line-height: 1;
 }
 
 .overdue-text {
@@ -312,12 +306,6 @@ async function handleDelete() {
   font-variant-numeric: tabular-nums;
 }
 
-.subtask-create {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
 .subtask-list {
   display: flex;
   flex-direction: column;
@@ -326,7 +314,6 @@ async function handleDelete() {
 
 .subtask-item {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
   padding: 4px 0;
 }
@@ -335,6 +322,12 @@ async function handleDelete() {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.subtask-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .subtask-time-meta {
@@ -355,20 +348,35 @@ async function handleDelete() {
 .todo-actions {
   display: flex;
   gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+  min-width: 84px;
+}
+
+.todo-actions :deep(.el-button.is-circle) {
+  width: 38px;
+  height: 38px;
 }
 
 @media (max-width: 768px) {
   .todo-content {
     flex-direction: column;
+    gap: 10px;
+    align-items: stretch;
   }
 
-  .todo-actions {
+  .todo-title-row {
+    align-items: center;
+    gap: 10px;
+  }
+
+  .todo-details {
     width: 100%;
-    justify-content: flex-end;
   }
 
-  .subtask-create {
-    flex-direction: column;
+  .subtask-time-meta {
+    margin-left: 0;
   }
 }
 </style>

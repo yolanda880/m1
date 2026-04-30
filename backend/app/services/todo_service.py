@@ -28,13 +28,14 @@ def _normalize_repeat_config(repeat_data) -> Optional[dict]:
     }
 
 
-def create_todo(db: Session, todo_data: TodoCreate) -> Todo:
+def create_todo(db: Session, user_id: str, todo_data: TodoCreate) -> Todo:
     """Create a new todo"""
     repeat_dict = _normalize_repeat_config(todo_data.repeat)
 
     # Create todo instance
     db_todo = Todo(
         id=str(uuid.uuid4()),
+        user_id=user_id,
         title=todo_data.title,
         notes=todo_data.notes,
         due_date=todo_data.due_date,
@@ -52,19 +53,19 @@ def create_todo(db: Session, todo_data: TodoCreate) -> Todo:
     return db_todo
 
 
-def get_todo(db: Session, todo_id: str) -> Optional[Todo]:
+def get_todo(db: Session, user_id: str, todo_id: str) -> Optional[Todo]:
     """Get a single todo by ID"""
-    return db.query(Todo).filter(Todo.id == todo_id).first()
+    return db.query(Todo).filter(Todo.id == todo_id, Todo.user_id == user_id).first()
 
 
-def get_all_todos(db: Session) -> List[Todo]:
+def get_all_todos(db: Session, user_id: str) -> List[Todo]:
     """Get all todos"""
-    return db.query(Todo).all()
+    return db.query(Todo).filter(Todo.user_id == user_id).all()
 
 
-def update_todo(db: Session, todo_id: str, updates: TodoUpdate) -> Optional[Todo]:
+def update_todo(db: Session, user_id: str, todo_id: str, updates: TodoUpdate) -> Optional[Todo]:
     """Update a todo"""
-    db_todo = get_todo(db, todo_id)
+    db_todo = get_todo(db, user_id, todo_id)
     if not db_todo:
         return None
 
@@ -84,9 +85,9 @@ def update_todo(db: Session, todo_id: str, updates: TodoUpdate) -> Optional[Todo
     return db_todo
 
 
-def delete_todo(db: Session, todo_id: str) -> bool:
+def delete_todo(db: Session, user_id: str, todo_id: str) -> bool:
     """Delete a todo"""
-    db_todo = get_todo(db, todo_id)
+    db_todo = get_todo(db, user_id, todo_id)
     if not db_todo:
         return False
 
@@ -96,9 +97,9 @@ def delete_todo(db: Session, todo_id: str) -> bool:
     return True
 
 
-def toggle_complete(db: Session, todo_id: str, timezone: str = "+00:00") -> Optional[Todo]:
+def toggle_complete(db: Session, user_id: str, todo_id: str, timezone: str = "+00:00") -> Optional[Todo]:
     """Toggle todo completion status"""
-    db_todo = get_todo(db, todo_id)
+    db_todo = get_todo(db, user_id, todo_id)
     if not db_todo:
         return None
 
@@ -141,9 +142,9 @@ def get_subtask(db: Session, todo_id: str, subtask_id: str) -> Optional[Subtask]
     ).first()
 
 
-def create_subtask(db: Session, todo_id: str, subtask_data: SubtaskCreate) -> Optional[Subtask]:
+def create_subtask(db: Session, user_id: str, todo_id: str, subtask_data: SubtaskCreate) -> Optional[Subtask]:
     """Create a subtask for a todo."""
-    db_todo = get_todo(db, todo_id)
+    db_todo = get_todo(db, user_id, todo_id)
     if not db_todo:
         return None
 
@@ -162,8 +163,12 @@ def create_subtask(db: Session, todo_id: str, subtask_data: SubtaskCreate) -> Op
     return db_subtask
 
 
-def update_subtask(db: Session, todo_id: str, subtask_id: str, updates: SubtaskUpdate) -> Optional[Subtask]:
+def update_subtask(db: Session, user_id: str, todo_id: str, subtask_id: str, updates: SubtaskUpdate) -> Optional[Subtask]:
     """Update a subtask."""
+    db_todo = get_todo(db, user_id, todo_id)
+    if not db_todo:
+        return None
+
     db_subtask = get_subtask(db, todo_id, subtask_id)
     if not db_subtask:
         return None
@@ -180,8 +185,12 @@ def update_subtask(db: Session, todo_id: str, subtask_id: str, updates: SubtaskU
     return db_subtask
 
 
-def toggle_subtask_complete(db: Session, todo_id: str, subtask_id: str) -> Optional[Subtask]:
+def toggle_subtask_complete(db: Session, user_id: str, todo_id: str, subtask_id: str) -> Optional[Subtask]:
     """Toggle subtask completion status."""
+    db_todo = get_todo(db, user_id, todo_id)
+    if not db_todo:
+        return None
+
     db_subtask = get_subtask(db, todo_id, subtask_id)
     if not db_subtask:
         return None
@@ -194,8 +203,12 @@ def toggle_subtask_complete(db: Session, todo_id: str, subtask_id: str) -> Optio
     return db_subtask
 
 
-def delete_subtask(db: Session, todo_id: str, subtask_id: str) -> bool:
+def delete_subtask(db: Session, user_id: str, todo_id: str, subtask_id: str) -> bool:
     """Delete a subtask."""
+    db_todo = get_todo(db, user_id, todo_id)
+    if not db_todo:
+        return False
+
     db_subtask = get_subtask(db, todo_id, subtask_id)
     if not db_subtask:
         return False

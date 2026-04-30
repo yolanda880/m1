@@ -1,22 +1,65 @@
 ﻿<template>
   <div class="home-view">
     <div class="header">
-      <h1>Todo 应用</h1>
-      <div class="header-actions">
-        <el-button type="primary" :icon="Plus" @click="handleCreate">
-          新建任务
-        </el-button>
-        <el-button :icon="Calendar" @click="handleOpenCalendar">
-          日历视图
-        </el-button>
-        <el-button :icon="DataAnalysis" @click="handleOpenReview">
-          复盘视图
-        </el-button>
-        <el-button :icon="Timer" @click="toggleFocusMode">
-          {{ showFocusMode ? '收起专注模式' : '专注模式' }}
-        </el-button>
-        <el-button :icon="isDark ? Sunny : Moon" circle @click="toggleTheme" />
+      <div class="top-icon-bar">
+        <el-button class="icon-btn" :icon="Plus" circle title="新建任务" @click="handleCreate" />
+        <el-button class="icon-btn" :icon="Calendar" circle title="日历视图" @click="handleOpenCalendar" />
+        <el-button class="icon-btn" :icon="DataAnalysis" circle title="复盘视图" @click="handleOpenReview" />
+
+        <el-popover
+          v-model:visible="searchVisible"
+          trigger="click"
+          placement="bottom-start"
+          :width="320"
+          popper-class="quick-search-popover"
+        >
+          <template #reference>
+            <el-button class="icon-btn" :icon="Search" circle title="搜索任务" />
+          </template>
+          <div class="quick-search-box">
+            <el-input
+              v-model="searchInput"
+              placeholder="输入标题或备注"
+              clearable
+              @keyup.enter="handleSearch"
+            >
+              <template #append>
+                <el-button type="primary" @click="handleSearch">搜索</el-button>
+              </template>
+            </el-input>
+          </div>
+        </el-popover>
+
+        <el-button
+          class="icon-btn"
+          :type="showFocusMode ? 'primary' : 'default'"
+          :icon="Timer"
+          circle
+          :title="showFocusMode ? '收起专注模式' : '专注模式'"
+          @click="toggleFocusMode"
+        />
+
+        <el-button class="icon-btn" :icon="isDark ? Sunny : Moon" circle title="切换主题" @click="toggleTheme" />
+
+        <el-dropdown trigger="click" @command="handleUserCommand">
+          <el-button class="user-btn" circle title="用户菜单">
+            <el-avatar
+              :size="28"
+              :src="authStore.user?.avatar_url || undefined"
+            >
+              {{ (authStore.user?.username || 'U').slice(0, 1).toUpperCase() }}
+            </el-avatar>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="profile">用户中心</el-dropdown-item>
+              <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
+
+      <h1>Todo 应用</h1>
     </div>
 
     <FilterSortBar />
@@ -39,23 +82,47 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { Plus, Sunny, Moon, Calendar, Timer, DataAnalysis } from '@element-plus/icons-vue'
+import {
+  Plus,
+  Sunny,
+  Moon,
+  Calendar,
+  Timer,
+  DataAnalysis,
+  Search,
+} from '@element-plus/icons-vue'
 import TodoItem from '@/components/TodoItem.vue'
 import FilterSortBar from '@/components/FilterSortBar.vue'
 import FocusModePanel from '@/components/FocusModePanel.vue'
 import { useTodoStore } from '@/stores/todos'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
 const todoStore = useTodoStore()
-const { todos, loading } = storeToRefs(todoStore)
+const authStore = useAuthStore()
+const { todos, loading, currentKeyword } = storeToRefs(todoStore)
 
 const isDark = ref(false)
 const showFocusMode = ref(false)
+const searchVisible = ref(false)
+const searchInput = ref(currentKeyword.value)
+
+watch(currentKeyword, (keyword) => {
+  searchInput.value = keyword
+})
 
 onMounted(async () => {
+  if (authStore.token && !authStore.user) {
+    try {
+      await authStore.fetchMe()
+    } catch {
+      // handled by auth store
+    }
+  }
+
   await todoStore.clearKeyword(false)
   await todoStore.fetchTodos()
   isDark.value = localStorage.getItem('theme') === 'dark'
@@ -73,6 +140,12 @@ function handleOpenReview() {
   router.push('/review')
 }
 
+async function handleSearch() {
+  const keyword = searchInput.value.trim()
+  searchInput.value = keyword
+  await todoStore.setKeywordAndSearch(keyword)
+}
+
 function toggleFocusMode() {
   showFocusMode.value = !showFocusMode.value
 }
@@ -87,6 +160,19 @@ function toggleTheme() {
     document.documentElement.classList.remove('dark')
   }
 }
+
+function handleUserCommand(command: string) {
+  if (command === 'profile') {
+    router.push('/profile')
+    return
+  }
+
+  if (command !== 'logout') return
+
+  authStore.logout()
+  todoStore.clearState()
+  router.push('/login')
+}
 </script>
 
 <style scoped>
@@ -98,21 +184,37 @@ function toggleTheme() {
 
 .header {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.top-icon-bar {
+  display: flex;
+  gap: 10px;
   align-items: center;
-  margin-bottom: 24px;
+  width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.icon-btn {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+}
+
+.user-btn {
+  margin-left: auto;
 }
 
 .header h1 {
   font-size: 28px;
   font-weight: 600;
   color: var(--el-text-color-primary);
-}
-
-.header-actions {
-  display: flex;
-  gap: 12px;
-  align-items: center;
+  margin: 0;
 }
 
 .loading-container {
@@ -128,21 +230,51 @@ function toggleTheme() {
   margin-top: 16px;
 }
 
+:deep(.quick-search-popover) {
+  border-radius: 14px;
+  padding: 12px;
+}
+
+:deep(.quick-search-popover .quick-search-box) {
+  width: 260px;
+}
+
+:deep(.quick-search-popover .el-input-group__append .el-button) {
+  margin: 0;
+}
+
 @media (max-width: 768px) {
   .home-view {
     padding: 16px;
   }
 
   .header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
+    gap: 10px;
   }
 
-  .header-actions {
+  .header h1 {
+    font-size: 24px;
+  }
+
+  .top-icon-bar {
+    gap: 8px;
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .user-btn {
+    margin-left: 4px;
+  }
+
+  :deep(.quick-search-popover) {
+    width: min(92vw, 320px) !important;
+  }
+
+  :deep(.quick-search-popover .quick-search-box) {
     width: 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
   }
 }
 </style>

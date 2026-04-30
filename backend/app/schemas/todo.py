@@ -121,6 +121,7 @@ class TodoResponse(BaseModel):
     priority: PriorityEnum
     category: str
     completed: bool
+    focus_seconds: int = 0
     created_at: datetime
     completed_at: Optional[datetime] = None
     repeat: Optional[RepeatConfig] = None
@@ -194,6 +195,7 @@ class SubtaskResponse(BaseModel):
     due_date: Optional[datetime] = None
     end_time: Optional[datetime] = None
     completed: bool
+    focus_seconds: int = 0
     created_at: datetime
     completed_at: Optional[datetime] = None
 

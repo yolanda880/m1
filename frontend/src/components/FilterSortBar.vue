@@ -12,17 +12,6 @@
       </el-radio-group>
     </div>
 
-    <div class="search-section">
-      <el-input
-        v-model="searchInput"
-        placeholder="搜索标题或备注"
-        clearable
-        @keyup.enter="handleSearch"
-      />
-      <el-button type="primary" @click="handleSearch">搜索</el-button>
-      <el-button @click="handleClearSearch">清空</el-button>
-    </div>
-
     <div class="sort-section">
       <el-select
         :model-value="currentSort"
@@ -42,19 +31,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
 import type { FilterBy, SortBy } from '@/types/todo'
 import { FILTER_LABELS, SORT_LABELS } from '@/types/todo'
 import { useTodoStore } from '@/stores/todos'
 import { storeToRefs } from 'pinia'
 
 const todoStore = useTodoStore()
-const { currentFilter, currentSort, currentKeyword } = storeToRefs(todoStore)
-const searchInput = ref(currentKeyword.value)
-
-watch(currentKeyword, (keyword) => {
-  searchInput.value = keyword
-})
+const { currentFilter, currentSort } = storeToRefs(todoStore)
 
 function handleFilterChange(value: FilterBy) {
   todoStore.setFilter(value)
@@ -62,17 +45,6 @@ function handleFilterChange(value: FilterBy) {
 
 function handleSortChange(value: SortBy) {
   todoStore.setSort(value)
-}
-
-function handleSearch() {
-  const keyword = searchInput.value.trim()
-  searchInput.value = keyword
-  todoStore.setKeywordAndSearch(keyword)
-}
-
-function handleClearSearch() {
-  searchInput.value = ''
-  todoStore.clearKeyword()
 }
 </script>
 
@@ -98,18 +70,6 @@ function handleClearSearch() {
   flex-shrink: 0;
 }
 
-.search-section {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 280px;
-}
-
-.search-section .el-input {
-  min-width: 180px;
-}
-
 @media (max-width: 768px) {
   .filter-sort-bar {
     flex-direction: column;
@@ -126,17 +86,18 @@ function handleClearSearch() {
     gap: 8px;
   }
 
+  .filter-section :deep(.el-radio-button) {
+    flex: 1 1 auto;
+  }
+
+  .filter-section :deep(.el-radio-button__inner) {
+    width: 100%;
+    text-align: center;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
   .sort-section {
-    width: 100%;
-  }
-
-  .search-section {
-    width: 100%;
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-
-  .search-section :deep(.el-input) {
     width: 100%;
   }
 

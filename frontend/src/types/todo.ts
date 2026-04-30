@@ -16,6 +16,7 @@ export interface Subtask {
   due_date?: string
   end_time?: string
   completed: boolean
+  focus_seconds?: number
   created_at: string
   completed_at?: string
 }
@@ -31,6 +32,7 @@ export interface Todo {
   category: Category
   created_at: string
   completed_at?: string
+  focus_seconds?: number
   repeat?: RepeatConfig
   subtasks: Subtask[]
 }

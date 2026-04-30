@@ -5,6 +5,9 @@ from typing import List
 class Settings(BaseSettings):
     """Application settings"""
     DATABASE_URL: str = "sqlite:///./todos.db"
+    JWT_SECRET_KEY: str = "please-change-this-in-env"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 60 * 24
     CORS_ORIGINS: str = (
         "http://localhost:5173,"
         "http://127.0.0.1:5173,"

@@ -33,6 +33,34 @@
       </div>
     </div>
 
+    <div class="binding-config">
+      <div class="binding-title">&#32465;&#23450;&#20219;&#21153;&#65288;&#21487;&#36873;&#65289;</div>
+      <div class="binding-row">
+        <el-select v-model="selectedTodoId" clearable filterable placeholder="选择任务">
+          <el-option
+            v-for="todo in allTodos"
+            :key="todo.id"
+            :label="todo.title"
+            :value="todo.id"
+          />
+        </el-select>
+        <el-select
+          v-model="selectedSubtaskId"
+          clearable
+          filterable
+          :disabled="!selectedTodoId || selectableSubtasks.length === 0"
+          placeholder="选择子任务"
+        >
+          <el-option
+            v-for="subtask in selectableSubtasks"
+            :key="subtask.id"
+            :label="subtask.title"
+            :value="subtask.id"
+          />
+        </el-select>
+      </div>
+    </div>
+
     <div class="timer-area">
       <div class="countdown">{{ formattedTime }}</div>
       <el-progress :percentage="progressPercent" :stroke-width="10" />
@@ -76,6 +104,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { createFocusSession, getFocusSessions } from '@/api/focus'
+import { getTodos } from '@/api/todos'
+import { useTodoStore } from '@/stores/todos'
+import type { Todo } from '@/types/todo'
 
 type TimerMode = 'focus' | 'break'
 
@@ -84,7 +116,8 @@ interface FocusSession {
   durationSeconds: number
 }
 
-const STORAGE_KEY = 'focus_sessions_v1'
+const LEGACY_STORAGE_KEY = 'focus_sessions_v1'
+const LEGACY_MIGRATED_KEY = 'focus_sessions_migrated_v1'
 
 const mode = ref<TimerMode>('focus')
 const focusMinutes = ref(25)
@@ -92,6 +125,10 @@ const breakMinutes = ref(5)
 const isRunning = ref(false)
 const remainingSeconds = ref(focusMinutes.value * 60)
 const currentSessionTargetSeconds = ref(focusMinutes.value * 60)
+const allTodos = ref<Todo[]>([])
+const selectedTodoId = ref('')
+const selectedSubtaskId = ref('')
+const todoStore = useTodoStore()
 
 let timer: ReturnType<typeof setInterval> | null = null
 const sessions = ref<FocusSession[]>([])
@@ -112,10 +149,22 @@ const progressPercent = computed(() => {
   return Math.max(0, Math.min(100, Math.round((completed / total) * 100)))
 })
 
+const selectedTodo = computed(() => {
+  return allTodos.value.find((todo) => todo.id === selectedTodoId.value)
+})
+
+const selectableSubtasks = computed(() => {
+  return selectedTodo.value?.subtasks || []
+})
+
 watch([focusMinutes, breakMinutes], () => {
   if (isRunning.value) return
   currentSessionTargetSeconds.value = modeTotalSeconds.value
   remainingSeconds.value = modeTotalSeconds.value
+})
+
+watch(selectedTodoId, () => {
+  selectedSubtaskId.value = ''
 })
 
 function getWeekStart(date: Date): Date {
@@ -127,36 +176,68 @@ function getWeekStart(date: Date): Date {
   return d
 }
 
-function loadSessions() {
+async function loadSessions() {
+  const serverRows = await getFocusSessions(90)
+  sessions.value = serverRows.map((row) => ({
+    completedAt: row.completed_at,
+    durationSeconds: row.duration_seconds
+  }))
+}
+
+async function loadTodosForBinding() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      sessions.value = []
-      return
-    }
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) {
-      sessions.value = []
-      return
-    }
-    sessions.value = parsed.filter((item) => {
-      return item && typeof item.completedAt === 'string' && typeof item.durationSeconds === 'number'
-    })
+    allTodos.value = await getTodos('all', 'createdAt')
   } catch {
-    sessions.value = []
+    allTodos.value = []
   }
 }
 
-function persistSessions() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.value))
+async function migrateLegacySessions() {
+  if (localStorage.getItem(LEGACY_MIGRATED_KEY) === '1') {
+    return
+  }
+
+  try {
+    const raw = localStorage.getItem(LEGACY_STORAGE_KEY)
+    if (!raw) {
+      localStorage.setItem(LEGACY_MIGRATED_KEY, '1')
+      return
+    }
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      localStorage.setItem(LEGACY_MIGRATED_KEY, '1')
+      return
+    }
+
+    const legacyRows = parsed.filter((item) => {
+      return item && typeof item.completedAt === 'string' && typeof item.durationSeconds === 'number'
+    })
+
+    for (const row of legacyRows) {
+      await createFocusSession({
+        durationSeconds: row.durationSeconds,
+        completedAt: row.completedAt
+      })
+    }
+
+    localStorage.setItem(LEGACY_MIGRATED_KEY, '1')
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
+  } catch {
+    // ignore migration errors, keep app usable
+  }
 }
 
-function saveFocusSession(durationSeconds: number) {
-  sessions.value.push({
-    completedAt: new Date().toISOString(),
-    durationSeconds
+async function saveFocusSession(durationSeconds: number) {
+  const created = await createFocusSession({
+    durationSeconds,
+    todoId: selectedTodoId.value || undefined,
+    subtaskId: selectedSubtaskId.value || undefined
   })
-  persistSessions()
+  sessions.value.push({
+    completedAt: created.completed_at,
+    durationSeconds: created.duration_seconds
+  })
+  await todoStore.fetchTodos()
 }
 
 const weeklySessions = computed(() => {
@@ -226,9 +307,9 @@ function switchMode(nextMode?: TimerMode) {
   remainingSeconds.value = modeTotalSeconds.value
 }
 
-function completeCurrentSession() {
+async function completeCurrentSession() {
   if (mode.value === 'focus') {
-    saveFocusSession(currentSessionTargetSeconds.value)
+    await saveFocusSession(currentSessionTargetSeconds.value)
     ElMessage.success('\u672c\u6b21\u4e13\u6ce8\u5df2\u5b8c\u6210\uff0c\u5f00\u59cb\u4f11\u606f')
     switchMode('break')
   } else {
@@ -248,12 +329,12 @@ function startTimer() {
     currentSessionTargetSeconds.value = remainingSeconds.value
   }
 
-  timer = setInterval(() => {
+  timer = setInterval(async () => {
     if (remainingSeconds.value > 0) {
       remainingSeconds.value -= 1
       return
     }
-    completeCurrentSession()
+    await completeCurrentSession()
   }, 1000)
 }
 
@@ -279,8 +360,10 @@ function skipCurrentSession() {
   }
 }
 
-onMounted(() => {
-  loadSessions()
+onMounted(async () => {
+  await migrateLegacySessions()
+  await loadTodosForBinding()
+  await loadSessions()
 })
 
 onBeforeUnmount(() => {
@@ -331,6 +414,29 @@ onBeforeUnmount(() => {
   font-size: 14px;
 }
 
+.binding-config {
+  margin-top: 12px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.binding-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.binding-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.binding-row :deep(.el-select) {
+  width: 100%;
+}
+
 .timer-area {
   margin-top: 16px;
   border: 1px solid var(--el-border-color-light);
@@ -351,6 +457,10 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.timer-actions :deep(.el-button) {
+  min-width: 88px;
 }
 
 .stats-area {
@@ -401,7 +511,23 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 768px) {
+  .panel-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .config-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
   .duration-config {
+    grid-template-columns: 1fr;
+  }
+
+  .binding-row {
     grid-template-columns: 1fr;
   }
 
@@ -411,6 +537,16 @@ onBeforeUnmount(() => {
 
   .countdown {
     font-size: 36px;
+  }
+
+  .timer-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .timer-actions :deep(.el-button) {
+    width: 100%;
+    margin: 0;
   }
 }
 </style>

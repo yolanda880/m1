@@ -145,6 +145,13 @@ export const useTodoStore = defineStore('todos', () => {
     }
   }
 
+  function clearState() {
+    todos.value = []
+    currentFilter.value = 'all'
+    currentSort.value = 'createdAt'
+    currentKeyword.value = ''
+  }
+
   function setFilter(filter: FilterBy) {
     currentFilter.value = filter
     clearKeyword(false)
@@ -175,6 +182,7 @@ export const useTodoStore = defineStore('todos', () => {
     deleteSubtask,
     setKeywordAndSearch,
     clearKeyword,
+    clearState,
     setFilter,
     setSort
   }

@@ -92,13 +92,13 @@ import { useRouter } from 'vue-router'
 import { House, Refresh } from '@element-plus/icons-vue'
 import type { Todo } from '@/types/todo'
 import { getTodos } from '@/api/todos'
+import { getFocusSessions } from '@/api/focus'
 
 interface FocusSession {
   completedAt: string
   durationSeconds: number
 }
 
-const FOCUS_STORAGE_KEY = 'focus_sessions_v1'
 const heatmapDays = 84
 
 const router = useRouter()
@@ -113,26 +113,6 @@ const focusRangeOptions = [
 
 function goHome() {
   router.push('/')
-}
-
-function loadFocusSessions() {
-  try {
-    const raw = localStorage.getItem(FOCUS_STORAGE_KEY)
-    if (!raw) {
-      focusSessions.value = []
-      return
-    }
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) {
-      focusSessions.value = []
-      return
-    }
-    focusSessions.value = parsed.filter((item) => {
-      return item && typeof item.completedAt === 'string' && typeof item.durationSeconds === 'number'
-    })
-  } catch {
-    focusSessions.value = []
-  }
 }
 
 function weekStart() {
@@ -255,7 +235,11 @@ async function fetchData() {
   loading.value = true
   try {
     todos.value = await getTodos('all', 'createdAt')
-    loadFocusSessions()
+    const rows = await getFocusSessions(30)
+    focusSessions.value = rows.map((row) => ({
+      completedAt: row.completed_at,
+      durationSeconds: row.duration_seconds
+    }))
   } finally {
     loading.value = false
   }
@@ -334,6 +318,7 @@ onMounted(fetchData)
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
 }
 
 .subtle {
@@ -447,6 +432,31 @@ onMounted(fetchData)
 
   .summary-grid {
     grid-template-columns: 1fr;
+  }
+
+  .header-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .header-actions :deep(.el-button) {
+    width: 100%;
+    margin: 0;
+  }
+
+  .panel-title {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .heatmap-grid {
+    min-width: 560px;
+  }
+
+  .trend-bars {
+    min-width: 560px;
+    gap: 6px;
   }
 }
 </style>
